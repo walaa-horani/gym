@@ -1,58 +1,59 @@
 # Handoff
 
 ## Branch
-`feat/ci-workflow`. The repo has no commits and no `main` branch yet; everything is untracked.
+`feat/phase-1-core`, created from `feat/docker-compose`, so a pull request to `main` also contains `docker-compose.yml` until that branch is merged. All Phase 1 work is uncommitted.
 
 ## What was built
-- `.github/workflows/ci.yml`: on every pull request to `main`, starts PostgreSQL and Redis service containers, installs with a frozen lockfile and runs `pnpm verify`.
-- `typecheck` and `test` scripts, plus Vitest, so `pnpm verify` runs end to end.
-- Earlier, still uncommitted: agent setup (`CLAUDE.md`, `.claude/` rules, skills and branch hook).
+- Schema, migration and dev-only seed for users, memberships, classes and bookings.
+- Redis-backed cookie sessions, login, registration, logout, rate limits, Origin check.
+- One operation wrapper, one policy table, ownership scopes, and the booking and cancellation flow.
+- Minimal pages, Server Actions, three read-only API routes, and 84 tests on real PostgreSQL and Redis.
 
 ## Key decisions and why
-- `postgres:17-alpine` and `redis:7-alpine`: no Compose file exists to copy versions from. Keep both in sync once one is added.
-- Node 24 and pnpm 12.25.1: match the local machine. `package.json` has no `packageManager` field, so pnpm is pinned in the workflow.
-- Service credentials are throwaway values in the workflow. No GitHub secrets are used, and the token is read-only.
-- Vitest chosen by the user. Node environment only: tests target server logic, so jsdom and React Testing Library are not installed.
-- `typecheck` runs `next typegen` first because `next-env.d.ts` and route types are not committed.
-- `test` uses `--passWithNoTests` because no application logic exists to test yet.
-- `@types/node` moved from 20 to 24: Vitest 5 requires it.
+- `lib/auth/operation.ts` is the only way to define a protected operation, so no caller can skip a step. Roles per action live in `lib/auth/policy.ts`, row ownership in `db/dal/scopes.ts`.
+- Booking locks the class row (`FOR UPDATE`), then checks and counts. The partial unique index is the backstop.
+- `users.session_version` is bumped with every role or status change. Sessions store the version, so old ones die atomically. Role and status are never read from Redis.
+- A membership must be valid now and still be valid when the class starts. Cancellation closes 2 hours before start; ADMIN is exempt.
+- Admins cannot change their own role or status, so at least one admin always remains.
+- Origin must equal `APP_URL`. Next's own check lets requests without an Origin header through.
+- Pages answer HTTP 200 with the 404 page, because `cacheComponents` streams them. API routes return a real 404.
+- No `deletedAt` yet, which departs from `database.md`: there are no delete paths, and foreign keys are RESTRICT.
 
 ## Files touched
-- `.github/workflows/ci.yml` (new)
-- `vitest.config.mts` (new)
-- `package.json`, `pnpm-lock.yaml`
-- `docs/handoff.md` (new)
+- New: `db/`, `lib/`, `tests/`, `app/{actions.ts,ui,login,register,classes,bookings,memberships,admin,api}`, `drizzle.config.ts`, `instrumentation.ts`, `.env.example`
+- Changed: `app/layout.tsx`, `app/page.tsx`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `vitest.config.mts`, `.gitignore`, `CLAUDE.md`, two files in `.claude/rules/` (globs)
 
 ## Env vars and migrations added
-- CI only: `DATABASE_URL`, `REDIS_URL`. The names are assumed; no application code reads them yet.
-- Migrations: none.
+- `DATABASE_URL`, `REDIS_URL`, `APP_URL`, `TRUSTED_PROXY_HOPS` (see `.env.example`)
+- `db/migrations/0000_init.sql`
 
 ## Check results
-- `pnpm lint`: PASS
-- `pnpm typecheck`: PASS
-- `pnpm test`: PASS, but with zero test files
-- `pnpm verify`: PASS locally and in a clean Linux Node 24 container
-- actionlint on `ci.yml`: PASS
-- Both service images reached healthy locally with the workflow's health commands.
-- The workflow has not run on GitHub.
+- `pnpm lint`: PASS. `pnpm typecheck`: PASS. `pnpm test`: PASS (84). `pnpm build`: PASS.
+- Ten safeguards were removed one at a time; the tests caught every one (the admin-lock test had to be strengthened first).
+- `gym-security-audit`: SAFE TO MERGE. No Critical or High, 2 Medium, 4 Low.
+- CI has not run on GitHub for this branch.
 
 ## Manual Test checklist
-This feature has no application roles. The tester is whoever can open pull requests (listed as ADMIN).
-- [ ] ADMIN | Open a pull request from a `feat/*` branch to `main` | CI starts, both services become healthy, `pnpm verify` runs
-- [ ] ADMIN | Open a pull request to a branch other than `main` | CI does not start
-- [ ] ADMIN | Push a lint error to an open pull request | CI fails
-- [ ] ADMIN | Push a type error, then a failing test, to an open pull request | CI fails each time
-- [ ] ADMIN | Push twice quickly to an open pull request | The first run is cancelled
-- [ ] MEMBER | Open another member's record by changing the ID | Not applicable: no member records exist yet
-- [ ] TRAINER | Open an unassigned member | Not applicable: no trainer assignments exist yet
-- [ ] ANY ROLE | Submit an invalid payload | Not applicable: no endpoints exist yet
+Setup: `docker compose up -d --wait`, `pnpm db:migrate`, `pnpm db:seed` (already seeded on this machine), `pnpm dev`. `APP_URL` in `.env.local` must match the port you open, or every form is blocked. Accounts: `admin@gym.local`, `trainer@gym.local`, `member@gym.local`, password `local-dev-password`.
+- [ ] MEMBER | Book "Spin" on /classes | Booked, count shows 1/1
+- [ ] MEMBER | Book "Spin" again, or double-click Book | "You already have a booking", one booking on /bookings
+- [ ] MEMBER | Book "Pilates" | "You need an active membership that covers this class"
+- [ ] MEMBER | Cancel "Yoga" on /bookings, then reload | CANCELLED, seat freed
+- [ ] MEMBER | Book a class that starts in under 2 hours ("Boxing", 1 hour after seeding), then cancel it | "It is too late to cancel"
+- [ ] MEMBER | Register a second account, sign in, open /api/bookings/ID with the first member's booking ID | 404, same body as a made-up UUID
+- [ ] MEMBER | Open /admin | 404 page
+- [ ] MEMBER | Open /api/bookings/abc (invalid payload) | 400 `INVALID_INPUT`, nothing written
+- [ ] TRAINER | Click Attendees on an own class | Member names shown
+- [ ] TRAINER | As ADMIN, make the second account TRAINER; sign in as it and open /classes/ID of a class by Theo | 404 page
+- [ ] ADMIN | Change the role of a user who is signed in elsewhere | That user is signed out on the next page
+- [ ] ADMIN | Disable a user, then sign in as them | "Incorrect email or password"
+- [ ] ADMIN | Enter a wrong password 5 times, then the right one | "Too many attempts" for up to 15 minutes
 
 ## Known gaps
-- A green `pnpm test` proves nothing yet. Remove `--passWithNoTests` when the first real test lands.
-- `pnpm peers check` warns that three ESLint plugins do not declare support for ESLint 10. Lint still passes.
-- No migration step in CI: Drizzle is not installed. Add one before `pnpm verify` when it is.
-- A failing CI run does not block merging until `verify` is a required check on `main`.
-- `main` must exist on GitHub before a pull request can be opened. There is no git remote yet.
+- Audit, Medium: `X-Forwarded-For` can be spoofed when no proxy is in front; 50 bad logins can lock an email out for 15 minutes.
+- Audit, Low: no email verification, no rate limit on booking, page errors log query parameters, trainer role not enforced by the database.
+- Memberships and classes can only be created by the seed. Renewal must mark a lapsed ACTIVE row EXPIRED first, or the unique index rejects the new one.
+- Demoting a trainer leaves their upcoming classes assigned to them. No password change or reset.
 
 ## Exact next step
-Open `.github/workflows/ci.yml`, review it, then create `main`, add a GitHub remote and open the first pull request.
+Open `db/dal/bookings.ts` and review the booking transaction, run the checklist above, then commit `feat/phase-1-core`.

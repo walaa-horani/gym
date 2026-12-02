@@ -3,6 +3,7 @@ paths:
   - "app/**/route.ts"
   - "**/*action*.ts"
   - "**/{actions,_actions}/**/*.ts"
+  - "lib/auth/**/*.ts"
 ---
 
 # Route Handler and Server Action rules
