@@ -4,7 +4,7 @@
 
 ## Stack and commands
 - Next.js 16.5 (App Router, no `src/`), React 19, TypeScript strict, Tailwind 4, pnpm. Import alias `@/*` is the repo root.
-- PostgreSQL via Drizzle ORM, Redis via Docker Compose, Zod. Check `package.json` before importing: not all are installed yet.
+- PostgreSQL via Drizzle ORM, Redis via Docker Compose, Zod.
 - Roles: ADMIN, TRAINER, MEMBER.
 - Before calling any task done, all three must pass: `pnpm lint`, `pnpm typecheck`, `pnpm test`.
 - If a script is missing from `package.json`, report it as MISSING. Missing is not a pass.

@@ -5,6 +5,8 @@ paths:
   - "**/*cache*.ts"
   - "**/cache/**/*.ts"
   - "**/*rate-limit*.ts"
+  - "lib/auth/session.ts"
+  - "lib/auth/account.ts"
 ---
 
 # Redis and cache rules
