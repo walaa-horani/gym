@@ -1,6 +1,18 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import {
+  check,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import {
+  BOOKING_OUTCOME,
   BOOKING_STATUS,
   CLASS_STATUS,
   MEMBERSHIP_PLAN,
@@ -15,6 +27,7 @@ export const membershipPlan = pgEnum("membership_plan", MEMBERSHIP_PLAN);
 export const membershipStatus = pgEnum("membership_status", MEMBERSHIP_STATUS);
 export const classStatus = pgEnum("class_status", CLASS_STATUS);
 export const bookingStatus = pgEnum("booking_status", BOOKING_STATUS);
+export const bookingOutcome = pgEnum("booking_outcome", BOOKING_OUTCOME);
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 const createdAt = () => instant("created_at").notNull().defaultNow();
@@ -69,6 +82,8 @@ export const gymClasses = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     title: text("title").notNull(),
+    // Room shown to members. Optional: classes created before this column have none.
+    location: text("location"),
     trainerId: uuid("trainer_id")
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
@@ -114,6 +129,36 @@ export const bookings = pgTable(
     check(
       "bookings_cancelled_at_matches_status",
       sql`(${t.status} = 'CANCELLED') = (${t.cancelledAt} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/** One row per booking request, written in the same transaction as the booking it describes. */
+export const idempotencyKeys = pgTable(
+  "idempotency_keys",
+  {
+    // From the session, never from the client. Part of the primary key, so users cannot collide.
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    key: uuid("key").notNull(),
+    // SHA-256 of the action and its target. The same key with another fingerprint is a client bug.
+    fingerprint: text("fingerprint").notNull(),
+    // Null only inside the transaction that claimed the key. Committed rows always have an outcome.
+    outcome: bookingOutcome("outcome"),
+    bookingId: uuid("booking_id").references(() => bookings.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+    expiresAt: instant("expires_at").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.key] }),
+    // Query: delete expired keys.
+    index("idempotency_keys_expires_idx").on(t.expiresAt),
+    // Foreign key index.
+    index("idempotency_keys_booking_idx").on(t.bookingId),
+    check(
+      "idempotency_keys_booking_matches_outcome",
+      sql`(${t.outcome} IS NOT DISTINCT FROM 'CONFIRMED') = (${t.bookingId} IS NOT NULL)`,
     ),
   ],
 );

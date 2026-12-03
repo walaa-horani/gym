@@ -15,6 +15,7 @@ const POLICY = {
   "bookings.create": [ROLE.MEMBER],
   "bookings.cancel": [ROLE.ADMIN, ROLE.MEMBER],
   "bookings.cancelAfterCutoff": [ROLE.ADMIN],
+  "profile.read": [ROLE.ADMIN, ROLE.TRAINER, ROLE.MEMBER],
   "users.list": [ROLE.ADMIN],
   "users.setRole": [ROLE.ADMIN],
   "users.setStatus": [ROLE.ADMIN],

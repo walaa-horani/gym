@@ -12,6 +12,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx --conditions=react-server --env-file=.env.local db/seed.ts",
+    "db:cleanup": "tsx --conditions=react-server --env-file=.env.local db/cleanup.ts",
     "verify": "pnpm lint && pnpm typecheck && pnpm test"
   },
   "dependencies": {

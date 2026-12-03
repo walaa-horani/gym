@@ -1,22 +1,28 @@
 import "server-only";
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db } from "@/db";
 import { BOOKING_STATUS, CLASS_STATUS } from "@/db/enums";
 import { bookings, gymClasses, users } from "@/db/schema";
 import { operation } from "@/lib/auth/operation";
+import { env } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 import { managedClassScope, timetableScope } from "./scopes";
 
+const myBooking = alias(bookings, "my_booking");
+
+/** Upcoming classes, optionally of one calendar day in the gym's time zone. */
 export const listUpcomingClasses = operation({
   action: "classes.list",
   mutates: false,
-  input: z.object({}),
-  run: (user) =>
+  input: z.object({ day: z.iso.date().optional() }),
+  run: (user, { day }) =>
     db
       .select({
         id: gymClasses.id,
         title: gymClasses.title,
+        location: gymClasses.location,
         trainerName: users.name,
         startsAt: gymClasses.startsAt,
         endsAt: gymClasses.endsAt,
@@ -25,14 +31,27 @@ export const listUpcomingClasses = operation({
           bookings,
           and(eq(bookings.classId, gymClasses.id), eq(bookings.status, BOOKING_STATUS.CONFIRMED)),
         ),
+        // Only ever the caller's own booking. Other members appear as a number in `booked`.
+        myBookingId: myBooking.id,
       })
       .from(gymClasses)
       .innerJoin(users, eq(users.id, gymClasses.trainerId))
+      .leftJoin(
+        myBooking,
+        and(
+          eq(myBooking.classId, gymClasses.id),
+          eq(myBooking.memberId, user.id),
+          eq(myBooking.status, BOOKING_STATUS.CONFIRMED),
+        ),
+      )
       .where(
         and(
           eq(gymClasses.status, CLASS_STATUS.SCHEDULED),
           gt(gymClasses.startsAt, new Date()),
           timetableScope(user),
+          day === undefined
+            ? undefined
+            : sql`(${gymClasses.startsAt} at time zone ${env.GYM_TIME_ZONE})::date = ${day}::date`,
         ),
       )
       .orderBy(asc(gymClasses.startsAt))
