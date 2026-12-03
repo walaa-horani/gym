@@ -13,7 +13,7 @@ vi.mock("next/headers", () => ({
 beforeEach(async () => {
   if (redis.options.db !== 15) throw new Error("Tests flush Redis: they must run on database 15.");
   await redis.flushdb();
-  await db.execute(sql`truncate bookings, gym_classes, memberships, users`);
+  await db.execute(sql`truncate idempotency_keys, bookings, gym_classes, memberships, users`);
 });
 
 afterAll(async () => {

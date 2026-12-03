@@ -1,16 +1,18 @@
-import Link from "next/link";
 import { loginAction } from "@/app/actions";
 import { ActionForm } from "@/app/ui/action-form";
+import { AuthCard, Field } from "@/app/ui/auth-card";
 
 export default function LoginPage() {
   return (
-    <main>
-      <h1>Sign in</h1>
-      <ActionForm action={loginAction} submit="Sign in">
-        <input name="email" type="email" placeholder="Email" autoComplete="email" required />
-        <input name="password" type="password" placeholder="Password" autoComplete="current-password" required />
+    <AuthCard
+      title="Sign in"
+      intro="Reserve your next session."
+      link={{ href: "/register", label: "Create an account" }}
+    >
+      <ActionForm action={loginAction} submit="Sign in" stacked>
+        <Field label="Email" name="email" type="email" autoComplete="email" />
+        <Field label="Password" name="password" type="password" autoComplete="current-password" />
       </ActionForm>
-      <Link href="/register">Create an account</Link>
-    </main>
+    </AuthCard>
   );
 }

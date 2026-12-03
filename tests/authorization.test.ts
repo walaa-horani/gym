@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
 import * as actions from "@/app/actions";
 import * as bookingOps from "@/db/dal/bookings";
@@ -24,6 +25,7 @@ const ALLOWED: Record<string, Role[]> = {
   "bookings.read": ["ADMIN", "TRAINER", "MEMBER"],
   "bookings.create": ["MEMBER"],
   "bookings.cancel": ["ADMIN", "MEMBER"],
+  "profile.read": ["ADMIN", "TRAINER", "MEMBER"],
   "users.list": ["ADMIN"],
   "users.setRole": ["ADMIN"],
   "users.setStatus": ["ADMIN"],
@@ -40,7 +42,7 @@ async function ownInputs(userId: string): Promise<Record<string, unknown>> {
     "memberships.read": { id: membership.id },
     "classes.listBookings": { id: taught.id },
     "bookings.read": { id: booking.id },
-    "bookings.create": { classId: open.id },
+    "bookings.create": { classId: open.id, idempotencyKey: randomUUID() },
     "bookings.cancel": { bookingId: booking.id },
     "users.setRole": { userId: other.id, role: ROLE.TRAINER },
     "users.setStatus": { userId: other.id, status: "DISABLED" },
@@ -73,7 +75,6 @@ describe("anonymous", () => {
   });
 
   test.each([
-    ["bookAction", actions.bookAction],
     ["cancelAction", actions.cancelAction],
     ["setRoleAction", actions.setRoleAction],
     ["setStatusAction", actions.setStatusAction],

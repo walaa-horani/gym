@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
-import { cancelBooking, createBooking } from "@/db/dal/bookings";
+import { cancelBooking } from "@/db/dal/bookings";
 import { setUserRole, setUserStatus } from "@/db/dal/users";
 import { login, logout, register } from "@/lib/auth/account";
 import { toPublicError, type ErrorBody } from "@/lib/errors";
@@ -41,10 +41,6 @@ async function attemptAndRefresh(work: (input: unknown) => Promise<unknown>, for
   const failure = await attempt(work, form);
   if (!failure) refresh();
   return failure;
-}
-
-export async function bookAction(_: ActionState, form: FormData): Promise<ActionState> {
-  return attemptAndRefresh(createBooking, form);
 }
 
 export async function cancelAction(_: ActionState, form: FormData): Promise<ActionState> {

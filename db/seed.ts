@@ -23,24 +23,29 @@ async function seed() {
     const [{ count }] = await tx.select({ count: sql<number>`count(*)::int` }).from(users);
     if (count > 0) throw new Error("The database already has users; nothing was changed.");
 
-    const [, trainer, member] = await tx
+    const [, trainer, member, secondMember] = await tx
       .insert(users)
       .values([
         { name: "Ada Admin", email: "admin@gym.local", role: ROLE.ADMIN, passwordHash },
         { name: "Theo Trainer", email: "trainer@gym.local", role: ROLE.TRAINER, passwordHash },
         { name: "Mia Member", email: "member@gym.local", role: ROLE.MEMBER, passwordHash },
+        { name: "Nora Member", email: "nora@gym.local", role: ROLE.MEMBER, passwordHash },
       ])
       .returning({ id: users.id });
 
-    await tx.insert(memberships).values({
-      memberId: member.id,
-      plan: MEMBERSHIP_PLAN.MONTHLY,
-      startsAt: fromNow(-DAY),
-      endsAt: fromNow(29 * DAY),
-    });
+    // Two members who can book, so the race for the last seat can be shown in two browsers.
+    await tx.insert(memberships).values(
+      [member, secondMember].map(({ id }) => ({
+        memberId: id,
+        plan: MEMBERSHIP_PLAN.MONTHLY,
+        startsAt: fromNow(-DAY),
+        endsAt: fromNow(29 * DAY),
+      })),
+    );
 
-    const classAt = (title: string, startsIn: number, capacity: number) => ({
+    const classAt = (title: string, startsIn: number, capacity: number, location: string) => ({
       title,
+      location,
       trainerId: trainer.id,
       startsAt: fromNow(startsIn),
       endsAt: fromNow(startsIn + HOUR),
@@ -49,16 +54,16 @@ async function seed() {
     const [yoga] = await tx
       .insert(gymClasses)
       .values([
-        classAt("Yoga", 2 * DAY, 10),
-        classAt("Spin (one seat)", 3 * DAY, 1),
-        classAt("Boxing (inside the cancellation cutoff)", HOUR, 10),
-        classAt("Pilates (after the membership ends)", 40 * DAY, 10),
+        classAt("Yoga", 2 * DAY, 10, "Studio B"),
+        classAt("Spin (one seat)", 3 * DAY, 1, "Cycle Room"),
+        classAt("Boxing (inside the cancellation cutoff)", HOUR, 10, "Studio A"),
+        classAt("Pilates (after the membership ends)", 40 * DAY, 10, "Studio B"),
       ])
       .returning({ id: gymClasses.id });
 
     await tx.insert(bookings).values({ classId: yoga.id, memberId: member.id });
   });
-  console.log(`Seeded admin@gym.local, trainer@gym.local and member@gym.local. Password: ${PASSWORD}`);
+  console.log(`Seeded admin@, trainer@, member@ and nora@gym.local. Password: ${PASSWORD}`);
 }
 
 seed()

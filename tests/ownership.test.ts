@@ -64,7 +64,9 @@ test("a member cannot cancel another member's booking", async () => {
 
 test("a member cannot book on behalf of another member", async () => {
   const other = await createClass(trainer.id);
-  await alice.client.run(() => createBooking({ classId: other.id, memberId: bob.id, userId: bob.id }));
+  await alice.client.run(() =>
+    createBooking({ classId: other.id, idempotencyKey: randomUUID(), memberId: bob.id, userId: bob.id }),
+  );
   const rows = await db.select({ memberId: bookings.memberId }).from(bookings).where(eq(bookings.classId, other.id));
   expect(rows).toEqual([{ memberId: alice.id }]);
 });

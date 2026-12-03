@@ -10,6 +10,21 @@ import { AppError } from "@/lib/errors";
 
 const userDto = { id: users.id, name: users.name, email: users.email, role: users.role, status: users.status };
 
+/** The caller's own account. Takes no ID, so it can never return someone else's. */
+export const getProfile = operation({
+  action: "profile.read",
+  mutates: false,
+  input: z.object({}),
+  run: async (user) => {
+    const [row] = await db
+      .select({ name: users.name, email: users.email, role: users.role, createdAt: users.createdAt })
+      .from(users)
+      .where(eq(users.id, user.id));
+    if (!row) throw new AppError("NOT_FOUND");
+    return row;
+  },
+});
+
 export const listUsers = operation({
   action: "users.list",
   mutates: false,

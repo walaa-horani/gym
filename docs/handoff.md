@@ -1,59 +1,64 @@
 # Handoff
 
 ## Branch
-`feat/phase-1-core`, created from `feat/docker-compose`, so a pull request to `main` also contains `docker-compose.yml` until that branch is merged. All Phase 1 work is uncommitted.
+`feat/class-bookings`, created from `main` (Phase 1 is merged there). All Phase 2 work is uncommitted.
 
 ## What was built
-- Schema, migration and dev-only seed for users, memberships, classes and bookings.
-- Redis-backed cookie sessions, login, registration, logout, rate limits, Origin check.
-- One operation wrapper, one policy table, ownership scopes, and the booking and cancellation flow.
-- Minimal pages, Server Actions, three read-only API routes, and 84 tests on real PostgreSQL and Redis.
+- Idempotent booking: `POST /api/classes/[id]/bookings` with an `Idempotency-Key` header and no body. It replaces `bookAction`.
+- `idempotency_keys` table, `pnpm db:cleanup`, and a booking limit of 30 requests per member per 15 minutes.
+- Cancellation now takes the same class lock as booking.
+- UI from `app/prototype/*.png`: theme, sidebar, 7-day schedule, seat bars, outcome cards, restyled sign-in and other pages, read-only Profile.
+- Auth logic (sessions, login, register, RBAC) is unchanged from Phase 1. Only `profile.read` was added to the policy.
 
 ## Key decisions and why
-- `lib/auth/operation.ts` is the only way to define a protected operation, so no caller can skip a step. Roles per action live in `lib/auth/policy.ts`, row ownership in `db/dal/scopes.ts`.
-- Booking locks the class row (`FOR UPDATE`), then checks and counts. The partial unique index is the backstop.
-- `users.session_version` is bumped with every role or status change. Sessions store the version, so old ones die atomically. Role and status are never read from Redis.
-- A membership must be valid now and still be valid when the class starts. Cancellation closes 2 hours before start; ADMIN is exempt.
-- Admins cannot change their own role or status, so at least one admin always remains.
-- Origin must equal `APP_URL`. Next's own check lets requests without an Origin header through.
-- Pages answer HTTP 200 with the 404 page, because `cacheComponents` streams them. API routes return a real 404.
-- No `deletedAt` yet, which departs from `database.md`: there are no delete paths, and foreign keys are RESTRICT.
+- `oncePerKey` (`db/dal/idempotency.ts`) is the first statement of the booking transaction: INSERT ON CONFLICT, so a parallel request with the same key waits and then replays. Key and booking commit together.
+- Rejections are returned inside the transaction and thrown as `AppError` after the commit, so they are stored and replayed too.
+- Same key with another class: 422 `IDEMPOTENCY_KEY_REUSED`. Keys are scoped by the session user and expire after 24 hours on the database clock.
+- Lock order is key, class, membership or booking. Keep it, or deadlocks become possible.
+- An unknown class ID gives `CLASS_UNAVAILABLE`, the same as a cancelled class. Foreign or unknown booking IDs still give the same 404.
+- A route handler instead of a Server Action, so the client gets real 409, 422 and 429 statuses.
+- `app/classes/book-seat.tsx` keeps one key per intent: reused after a network error, dropped after a decision or on leaving the page.
+- Class days and times are shown in `GYM_TIME_ZONE`.
 
 ## Files touched
-- New: `db/`, `lib/`, `tests/`, `app/{actions.ts,ui,login,register,classes,bookings,memberships,admin,api}`, `drizzle.config.ts`, `instrumentation.ts`, `.env.example`
-- Changed: `app/layout.tsx`, `app/page.tsx`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `vitest.config.mts`, `.gitignore`, `CLAUDE.md`, two files in `.claude/rules/` (globs)
+- New: `db/dal/idempotency.ts`, `db/cleanup.ts`, `lib/{time,brand,booking-ref}.ts`, `app/classes/book-seat.tsx`, `app/profile/`, `app/ui/{auth-card,brand,icons,nav-link,page-header}.tsx`
+- Changed: `db/{schema,enums,seed}.ts`, `db/dal/{bookings,classes,users}.ts`, `lib/{env,errors,redis}.ts`, `lib/auth/policy.ts`, `app/actions.ts`, `app/globals.css`, all pages, `tests/`, `package.json`, `.env.example`
+- Untracked, added by the owner: `app/prototype/` (two PNGs; Next.js does not serve them)
 
 ## Env vars and migrations added
-- `DATABASE_URL`, `REDIS_URL`, `APP_URL`, `TRUSTED_PROXY_HOPS` (see `.env.example`)
-- `db/migrations/0000_init.sql`
+- `GYM_TIME_ZONE` (optional, see `.env.example`)
+- `db/migrations/0001_idempotency_keys.sql`: the table above and nullable `gym_classes.location`. Applied to the local dev database.
 
 ## Check results
-- `pnpm lint`: PASS. `pnpm typecheck`: PASS. `pnpm test`: PASS (84). `pnpm build`: PASS.
-- Ten safeguards were removed one at a time; the tests caught every one (the admin-lock test had to be strengthened first).
-- `gym-security-audit`: SAFE TO MERGE. No Critical or High, 2 Medium, 4 Low.
-- CI has not run on GitHub for this branch.
+- `pnpm lint`: PASS. `pnpm typecheck`: PASS. `pnpm test`: PASS (100). `pnpm build`: PASS.
+- Safeguards removed one at a time (class lock, idempotency, fingerprint check, expiry condition): tests failed every time.
+- Browser run on a throwaway database: double-click sent one request, a lost response was retried with the same key, two members raced for one seat and one got it.
+- `gym-security-audit`: SAFE TO MERGE. No Critical or High. CI has not run for this branch.
 
 ## Manual Test checklist
-Setup: `docker compose up -d --wait`, `pnpm db:migrate`, `pnpm db:seed` (already seeded on this machine), `pnpm dev`. `APP_URL` in `.env.local` must match the port you open, or every form is blocked. Accounts: `admin@gym.local`, `trainer@gym.local`, `member@gym.local`, password `local-dev-password`.
-- [ ] MEMBER | Book "Spin" on /classes | Booked, count shows 1/1
-- [ ] MEMBER | Book "Spin" again, or double-click Book | "You already have a booking", one booking on /bookings
-- [ ] MEMBER | Book "Pilates" | "You need an active membership that covers this class"
-- [ ] MEMBER | Cancel "Yoga" on /bookings, then reload | CANCELLED, seat freed
-- [ ] MEMBER | Book a class that starts in under 2 hours ("Boxing", 1 hour after seeding), then cancel it | "It is too late to cancel"
-- [ ] MEMBER | Register a second account, sign in, open /api/bookings/ID with the first member's booking ID | 404, same body as a made-up UUID
-- [ ] MEMBER | Open /admin | 404 page
-- [ ] MEMBER | Open /api/bookings/abc (invalid payload) | 400 `INVALID_INPUT`, nothing written
-- [ ] TRAINER | Click Attendees on an own class | Member names shown
-- [ ] TRAINER | As ADMIN, make the second account TRAINER; sign in as it and open /classes/ID of a class by Theo | 404 page
-- [ ] ADMIN | Change the role of a user who is signed in elsewhere | That user is signed out on the next page
-- [ ] ADMIN | Disable a user, then sign in as them | "Incorrect email or password"
-- [ ] ADMIN | Enter a wrong password 5 times, then the right one | "Too many attempts" for up to 15 minutes
+Setup: `docker compose up -d --wait`, `pnpm db:migrate`, `pnpm dev`. Accounts: `member@gym.local`, `nora@gym.local` (second member), `trainer@gym.local`, `admin@gym.local`, password `local-dev-password`. Seeded classes sit 2, 3 and 40 days after seeding.
+- [ ] MEMBER | Signed out, open /classes | Sign-in page
+- [ ] MEMBER | Double-click "Book seat" on Spin | "Seat secured", one POST in the Network tab, one CONFIRMED row on /bookings
+- [ ] MEMBER | Open Yoga's day in two tabs, book in one, then book in the other without reloading | "You're already in", one booking
+- [ ] MEMBER | DevTools offline, click "Book seat", go online, click "Try again" | Same Idempotency-Key in both requests, one booking
+- [ ] MEMBER | Mia and Nora in two browsers: both open Spin, both click | One "Seat secured", one "That was the last seat"
+- [ ] MEMBER | New account without a membership, book any class | "Membership expired or not active"
+- [ ] MEMBER | Book Pilates (about 40 days ahead, use the right arrow) | Same membership card
+- [ ] MEMBER | Cancel Spin on /bookings, return to Classes, book it again | Seat freed, then a new reference
+- [ ] MEMBER | Cancel a class that starts in under 2 hours | "It is too late to cancel this booking."
+- [ ] MEMBER | Open /api/bookings/ID with another member's booking ID | 404, same body as a made-up UUID
+- [ ] MEMBER | POST to /api/classes/ID/bookings without or with a non-UUID Idempotency-Key | 400 `INVALID_INPUT`, nothing written
+- [ ] MEMBER | Send the same POST twice with the same key | Same booking ID twice, one row
+- [ ] TRAINER | Open /classes/ID of another trainer's class | 404 page
+- [ ] TRAINER | POST a booking | 403 `FORBIDDEN`
+- [ ] ADMIN | Open /admin and /bookings; cancel a member's booking | Works, also inside the 2-hour cutoff
 
 ## Known gaps
-- Audit, Medium: `X-Forwarded-For` can be spoofed when no proxy is in front; 50 bad logins can lock an email out for 15 minutes.
-- Audit, Low: no email verification, no rate limit on booking, page errors log query parameters, trainer role not enforced by the database.
-- Memberships and classes can only be created by the seed. Renewal must mark a lapsed ACTIVE row EXPIRED first, or the unique index rejects the new one.
-- Demoting a trainer leaves their upcoming classes assigned to them. No password change or reset.
+- Audit, Medium (from Phase 1): `X-Forwarded-For` can be spoofed without a proxy; 50 bad logins lock an email out for 15 minutes.
+- Audit, Low: no `lock_timeout` on the 10-connection pool, so one stuck transaction could starve it; cancelling has no rate limit; `pnpm db:cleanup` is not scheduled anywhere.
+- No renewal flow: "Renew membership" opens /memberships, which points to the front desk. No "Premium" plan exists; the pill shows the real plan.
+- `GYM_NAME` in `lib/brand.ts` is a placeholder. Classes seeded earlier have no room.
+- Memberships and classes can only be created by the seed. No password change or reset.
 
 ## Exact next step
-Open `db/dal/bookings.ts` and review the booking transaction, run the checklist above, then commit `feat/phase-1-core`.
+Open `db/dal/idempotency.ts`, then `db/dal/bookings.ts`, review them, run the checklist, and commit `feat/class-bookings`.

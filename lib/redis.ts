@@ -18,5 +18,6 @@ export const redisKeys = {
   loginByIpAndEmail: (ip: string, email: string) => `gym:ratelimit:login-ip-email:${ip}:${sha256(email)}`,
   loginByIp: (ip: string) => `gym:ratelimit:login-ip:${ip}`,
   loginByEmail: (email: string) => `gym:ratelimit:login-email:${sha256(email)}`,
+  bookingByUser: (userId: string) => `gym:ratelimit:booking-user:${userId}`,
   registerByIp: (ip: string) => `gym:ratelimit:register-ip:${ip}`,
 };
