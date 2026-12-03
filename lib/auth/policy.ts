@@ -19,6 +19,16 @@ const POLICY = {
   "users.list": [ROLE.ADMIN],
   "users.setRole": [ROLE.ADMIN],
   "users.setStatus": [ROLE.ADMIN],
+  "memberships.freeze": [ROLE.ADMIN],
+  "memberships.unfreeze": [ROLE.ADMIN],
+  "memberships.renew": [ROLE.ADMIN],
+  "gates.list": [ROLE.ADMIN],
+  "gates.create": [ROLE.ADMIN],
+  "gates.revoke": [ROLE.ADMIN],
+  "gate.health": [ROLE.ADMIN],
+  // A QR is minted only for the caller: there is no member ID in the input.
+  "gate.mintToken": [ROLE.MEMBER],
+  "checkIns.list": [ROLE.ADMIN, ROLE.MEMBER],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Action = keyof typeof POLICY;

@@ -15,6 +15,13 @@
       "when": 1796237739063,
       "tag": "0001_idempotency_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796319465256,
+      "tag": "0002_qr_gate_checkin",
+      "breakpoints": true
     }
   ]
 }

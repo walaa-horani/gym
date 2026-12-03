@@ -1,7 +1,7 @@
 import "server-only";
 import { eq, sql, type SQL } from "drizzle-orm";
 import { ROLE } from "@/db/enums";
-import { bookings, gymClasses, memberships } from "@/db/schema";
+import { bookings, checkIns, gymClasses, memberships } from "@/db/schema";
 import type { SessionUser } from "@/lib/auth/policy";
 
 /**
@@ -36,5 +36,11 @@ export function bookingScope(user: SessionUser): SQL {
 export function timetableScope(user: SessionUser): SQL {
   if (user.role === ROLE.ADMIN || user.role === ROLE.MEMBER) return everyRow;
   if (user.role === ROLE.TRAINER) return eq(gymClasses.trainerId, user.id);
+  return noRow;
+}
+
+export function checkInScope(user: SessionUser): SQL {
+  if (user.role === ROLE.ADMIN) return everyRow;
+  if (user.role === ROLE.MEMBER) return eq(checkIns.memberId, user.id);
   return noRow;
 }

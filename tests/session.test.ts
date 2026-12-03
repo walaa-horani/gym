@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import { db } from "@/db";
 import { setUserRole, setUserStatus } from "@/db/dal/users";
 import { ROLE, USER_STATUS } from "@/db/enums";
-import { users } from "@/db/schema";
+import { sessions, users } from "@/db/schema";
 import { login, LOGIN_LIMITS, logout, register } from "@/lib/auth/account";
 import { getSession, SESSION_TTL_SECONDS, sessionCookieName, sessionCookieOptions } from "@/lib/auth/session";
 import { redis } from "@/lib/redis";
@@ -23,13 +23,19 @@ describe("session cookie and storage", () => {
     expect(sessionCookieName(true)).toBe("__Host-gym_session");
   });
 
-  test("Redis holds only a hash of the token, with a TTL", async () => {
+  test("the database holds only a hash of the token, with an expiry", async () => {
     const { client } = await signedIn();
     const token = client.cookies.get(COOKIE)!;
-    const keys = await redis.keys("gym:session:*");
-    expect(keys).toHaveLength(1);
-    expect(keys[0] + (await redis.get(keys[0]))).not.toContain(token);
-    expect(await redis.ttl(keys[0])).toBeGreaterThan(SESSION_TTL_SECONDS - 60);
+    const rows = await db.select().from(sessions);
+    expect(rows).toHaveLength(1);
+    expect(JSON.stringify(rows)).not.toContain(token);
+    expect(rows[0].expiresAt.getTime()).toBeGreaterThan(Date.now() + (SESSION_TTL_SECONDS - 60) * 1000);
+  });
+
+  test("an expired session is refused", async () => {
+    const { client } = await signedIn();
+    await db.update(sessions).set({ expiresAt: sql`now() - interval '1 second'` });
+    expect(await client.run(getSession)).toBeNull();
   });
 
   test("login issues a new token and kills the old one", async () => {

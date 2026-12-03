@@ -4,6 +4,7 @@ paths:
   - "**/*action*.ts"
   - "**/{actions,_actions}/**/*.ts"
   - "lib/auth/**/*.ts"
+  - "lib/gate/**/*.ts"
 ---
 
 # Route Handler and Server Action rules

@@ -7,6 +7,7 @@ import { users } from "@/db/schema";
 import { operation } from "@/lib/auth/operation";
 import type { SessionUser } from "@/lib/auth/policy";
 import { AppError } from "@/lib/errors";
+import { invalidateCachedMembership } from "@/lib/gate/membership-cache";
 
 const userDto = { id: users.id, name: users.name, email: users.email, role: users.role, status: users.status };
 
@@ -43,7 +44,7 @@ async function changeAccess(
   change: { role: keyof typeof ROLE } | { status: keyof typeof USER_STATUS },
 ) {
   if (targetId === actor.id) throw new AppError("FORBIDDEN");
-  return db.transaction(async (tx) => {
+  const changed = await db.transaction(async (tx) => {
     const admins = await tx
       .select({ id: users.id })
       .from(users)
@@ -60,6 +61,9 @@ async function changeAccess(
     if (!updated) throw new AppError("NOT_FOUND");
     return updated;
   });
+  // A disabled account is refused at the gate, so its cached decision must go.
+  await invalidateCachedMembership(targetId);
+  return changed;
 }
 
 export const setUserRole = operation({

@@ -3,6 +3,8 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { cancelBooking } from "@/db/dal/bookings";
+import { createGate, revokeGate } from "@/db/dal/gates";
+import { freezeMembership, renewMembership, unfreezeMembership } from "@/db/dal/memberships";
 import { setUserRole, setUserStatus } from "@/db/dal/users";
 import { login, logout, register } from "@/lib/auth/account";
 import { toPublicError, type ErrorBody } from "@/lib/errors";
@@ -53,4 +55,31 @@ export async function setRoleAction(_: ActionState, form: FormData): Promise<Act
 
 export async function setStatusAction(_: ActionState, form: FormData): Promise<ActionState> {
   return attemptAndRefresh(setUserStatus, form);
+}
+
+export async function freezeAction(_: ActionState, form: FormData): Promise<ActionState> {
+  return attemptAndRefresh(freezeMembership, form);
+}
+
+export async function unfreezeAction(_: ActionState, form: FormData): Promise<ActionState> {
+  return attemptAndRefresh(unfreezeMembership, form);
+}
+
+export async function renewAction(_: ActionState, form: FormData): Promise<ActionState> {
+  return attemptAndRefresh(renewMembership, form);
+}
+
+export async function revokeGateAction(_: ActionState, form: FormData): Promise<ActionState> {
+  return attemptAndRefresh(revokeGate, form);
+}
+
+/** The new key goes back to the admin who asked, once. */
+export async function createGateAction(_: unknown, form: FormData): Promise<{ key: string } | ErrorBody> {
+  try {
+    const { key } = await createGate(Object.fromEntries(form));
+    refresh();
+    return { key };
+  } catch (error) {
+    return toPublicError(error).body;
+  }
 }
