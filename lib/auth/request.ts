@@ -13,8 +13,17 @@ export async function assertSameOrigin(): Promise<void> {
 }
 
 /** The address added by the outermost trusted proxy. Entries further left are client-controlled. */
-export async function clientIp(): Promise<string> {
+async function forwardedIp(hops: number): Promise<string | null> {
   const forwarded = (await headers()).get("x-forwarded-for")?.split(",") ?? [];
-  const ip = forwarded.at(-env.TRUSTED_PROXY_HOPS)?.trim() ?? "";
-  return isIP(ip) ? ip : "unknown";
+  const ip = forwarded.at(-hops)?.trim() ?? "";
+  return isIP(ip) ? ip : null;
+}
+
+export async function clientIp(): Promise<string> {
+  return (await forwardedIp(env.TRUSTED_PROXY_HOPS)) ?? "unknown";
+}
+
+/** For gate limits. Null unless a trusted proxy is configured: a bare header is client-controlled. */
+export async function gateSourceIp(): Promise<string | null> {
+  return env.GATE_TRUSTED_PROXY_HOPS ? forwardedIp(env.GATE_TRUSTED_PROXY_HOPS) : null;
 }

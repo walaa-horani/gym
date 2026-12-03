@@ -3,7 +3,7 @@ import { can } from "@/lib/auth/policy";
 import { getSession } from "@/lib/auth/session";
 import { ActionForm } from "./action-form";
 import { Brand } from "./brand";
-import { CalendarIcon, CardIcon, PeopleIcon, PersonIcon, TicketIcon } from "./icons";
+import { CalendarIcon, CardIcon, CheckIcon, PeopleIcon, PersonIcon, TicketIcon } from "./icons";
 import { NavLink } from "./nav-link";
 
 // Hiding a link is a convenience only. Every page and action checks access by itself.
@@ -23,6 +23,11 @@ export async function Nav() {
         {can(user, "memberships.list") && (
           <NavLink href="/memberships" icon={<CardIcon />}>
             {can(user, "bookings.create") ? "Membership" : "Memberships"}
+          </NavLink>
+        )}
+        {can(user, "gate.mintToken") && (
+          <NavLink href="/pass" icon={<CheckIcon />}>
+            Gate pass
           </NavLink>
         )}
         {can(user, "users.list") && (

@@ -1,7 +1,8 @@
 import { db } from "@/db";
 import { MEMBERSHIP_PLAN, ROLE, type Role } from "@/db/enums";
-import { bookings, gymClasses, memberships, users } from "@/db/schema";
+import { bookings, gateDevices, gymClasses, memberships, users } from "@/db/schema";
 import { login } from "@/lib/auth/account";
+import { hashGateKey, newGateKey } from "@/lib/auth/gate";
 import { hashPassword } from "@/lib/auth/password";
 import { AppError } from "@/lib/errors";
 import { Client } from "./client";
@@ -36,7 +37,7 @@ export async function createMembership(memberId: string, values: Partial<typeof 
   const [row] = await db
     .insert(memberships)
     .values({ memberId, plan: MEMBERSHIP_PLAN.MONTHLY, startsAt: fromNow(-DAY), endsAt: fromNow(30 * DAY), ...values })
-    .returning({ id: memberships.id });
+    .returning({ id: memberships.id, endsAt: memberships.endsAt });
   return row;
 }
 
@@ -76,4 +77,13 @@ export async function outcome(work: Promise<unknown>): Promise<string> {
     if (error instanceof AppError) return error.code;
     throw error;
   }
+}
+
+export async function createGateDevice() {
+  const key = newGateKey();
+  const [row] = await db
+    .insert(gateDevices)
+    .values({ name: "Gate", keyHash: hashGateKey(key) })
+    .returning({ id: gateDevices.id });
+  return { id: row.id, key };
 }

@@ -1,6 +1,7 @@
 ---
 paths:
   - "**/*redis*.ts"
+  - "lib/gate/**/*.ts"
   - "**/*redis*/**/*.ts"
   - "**/*cache*.ts"
   - "**/cache/**/*.ts"

@@ -15,7 +15,13 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],
-    env: { DATABASE_URL: DATABASE_URL ?? "", REDIS_URL: redisUrl.href, APP_URL: "http://gym.test" },
+    env: {
+      DATABASE_URL: DATABASE_URL ?? "",
+      REDIS_URL: redisUrl.href,
+      APP_URL: "http://gym.test",
+      // Throwaway value for tests only.
+      GATE_TOKEN_SECRET: "test-only-gate-secret-0123456789abcdef",
+    },
     globalSetup: "./tests/support/global-setup.ts",
     setupFiles: "./tests/support/setup.ts",
     // All files share one database.
