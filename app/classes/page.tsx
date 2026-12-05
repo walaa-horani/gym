@@ -80,6 +80,7 @@ async function Schedule({ searchParams }: Search) {
           seat.
         </p>
       )}
+      {books && <p className="mt-2 max-w-2xl text-sm text-muted">Bookings close when the class starts.</p>}
     </>
   );
 }
